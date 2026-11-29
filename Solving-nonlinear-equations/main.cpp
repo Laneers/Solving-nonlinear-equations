@@ -214,7 +214,8 @@ int main() {
 
         std::cout << "Root " << i + 1 << " [" << bounds[i][0] << "; " << bounds[i][1] << "]:\n";
         std::cout << " Bisection: x = " << root_bis << ", iterations = " << iter_bis << "\n";
-        std::cout << "  Newton:   x = " << root_newt << ", iterations = " << iter_newt << "\n";
+        std::cout << "  Err |f(x)|:  " << std::scientific << fabs(func(root_bis, test_num)) << std::fixed << "\n";
+        std::cout << " Newton:   x = " << root_newt << ", iterations = " << iter_newt << "\n";
         std::cout << "  Err |f(x)|:  " << std::scientific << fabs(func(root_newt, test_num)) << std::fixed << "\n\n";
     }
 
@@ -224,7 +225,7 @@ int main() {
     std::string status;
 
     double res_classic = NewtonClassic(x0, intervals[idx][0], intervals[idx][1], test_num, iter_classic, status);
-    std::cout << "  Classic Newton:  status = " << status << " (iterations = " << iter_classic << ")\n";
+    std::cout << "Classic Newton:  status = " << status << " (iterations = " << iter_classic << ")\n";
 
     for (int i = 0; i < roots_count; ++i) {
         delete[] bounds[i];
