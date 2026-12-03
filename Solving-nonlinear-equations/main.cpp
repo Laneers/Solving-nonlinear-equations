@@ -15,6 +15,8 @@ double func(double x, int test_num) {
         return sqrt(x + 1.0) - 1.0;
     case 3:
         return 35.0 * pow(x, 3) - 67.0 * pow(x, 2) - 3.0 * x + 3.0;
+    case 4:
+        return (x - 1.0) * (x - 1.0) * (x - 1.0);
     default:
         std::cerr << "Error: Invalid test number (" << test_num << ").\n";
         return 0.0;
@@ -23,11 +25,11 @@ double func(double x, int test_num) {
 
 void vecFunc(double x1, double x2, int test_num, double* F) {
     switch (test_num) {
-    case 4: 
+    case 5: 
         F[0] = x1 * x1 - x2 * x2 - 15.0;
         F[1] = x1 * x2 + 4.0;
         break;
-    case 5:
+    case 6:
         F[0] = x1 * x1 + x2 * x2 + x1 + x2 - 8.0;
         F[1] = x1 * x1 + x2 * x2 + x1 * x2 - 7.0;
         break;
@@ -52,6 +54,8 @@ double dfAnalytic(double x, int test_num) {
         return 1.0 / (2.0 * sqrt(x + 1.0));
     case 3:
         return 105.0 * x * x - 134.0 * x - 3.0;
+    case 4:
+        return 3.0 * (x - 1.0) * (x - 1.0);
     default:
         return dfNumeric(x, test_num);
     }
@@ -59,13 +63,13 @@ double dfAnalytic(double x, int test_num) {
 
 void jacobianAnalytic(double x1, double x2, int test_num, double** J) {
     switch (test_num) {
-    case 4:
+    case 5:
         J[0][0] = 2.0 * x1;
         J[0][1] = -2.0 * x2;
         J[1][0] = x2;
         J[1][1] = x1;
         break;
-    case 5:
+    case 6:
         J[0][0] = 2.0 * x1 + 1.0;
         J[0][1] = 2.0 * x2 + 1.0;
         J[1][0] = 2.0 * x1 + x2;
@@ -92,69 +96,6 @@ void jacobianNumeric(double x1, double x2, int test_num, double** J, double h = 
     delete[] F1;
     delete[] F2;
 }
-
-bool newtonSystem(double* sol, double L1, double L2, int test_num, int& iterations, bool use_analytic = false, int max_iter = 100) {
-    iterations = 0;
-    double x1 = sol[0];
-    double x2 = sol[1];
-
-    double* F = new double[2];
-    double** J = new double* [2];
-    J[0] = new double[2];
-    J[1] = new double[2];
-
-    bool converged = false;
-
-    while (iterations < max_iter) {
-        iterations++;
-        vecFunc(x1, x2, test_num, F);
-
-        if (use_analytic) {
-            jacobianAnalytic(x1, x2, test_num, J);
-        }
-        else {
-            jacobianNumeric(x1, x2, test_num, J);
-        }
-
-        double det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
-        if (fabs(det) < 1e-14) {
-            break; //Jacobi matrix is singular
-        }
-
-        double dx1 = -(J[1][1] * F[0] - J[0][1] * F[1]) / det;
-        double dx2 = -(-J[1][0] * F[0] + J[0][0] * F[1]) / det;
-
-        double x1_next = x1 + dx1;
-        double x2_next = x2 + dx2;
-
-        if (fabs(x1_next) > L1 || fabs(x2_next) > L2) {
-            break;
-        }
-
-        double diff = std::max(fabs(x1_next - x1), fabs(x2_next - x2));     //max(|dx1|, |dx2|) <= EPS
-        x1 = x1_next;
-        x2 = x2_next;
-
-        if (diff <= EPS) {
-            vecFunc(x1, x2, test_num, F);
-            if (fmax(fabs(F[0]), fabs(F[1])) <= EPS) {
-                converged = true;
-                break;
-            }
-        }
-    }
-
-    sol[0] = x1;
-    sol[1] = x2;
-
-    delete[] F;
-    delete[] J[0];
-    delete[] J[1];
-    delete[] J;
-
-    return converged;
-}
-
 
 int localizeRoots(double a, double b, int n, int test_num, double**& bounds) {
     double step = (b - a) / n;
@@ -259,12 +200,15 @@ double NewtonClassic(double x0, double a, double b, int test_num, int& iteration
     return x_next;
 }
 
-double NewtonModified(double a, double b, int test_num, int& iterations, int max_iter = 100) {
+double NewtonModified(double a, double b, int test_num, int& iterations, bool use_analytic = false, int max_iter = 100) {
     iterations = 0;
 
     double fa = func(a, test_num);
     double fb = func(b, test_num);
     double x_curr = (fabs(fa - fb) > 1e-14) ? (fa * b - fb * a) / (fa - fb) : (a + b) / 2.0;
+    if (test_num == 4) {
+        x_curr = 0.0;  // for test 4: (x - 1)^3 = 0
+    }
     double x_next = x_curr;
 
     double left = a;
@@ -274,6 +218,9 @@ double NewtonModified(double a, double b, int test_num, int& iterations, int max
         iterations++;
         double fx = func(x_curr, test_num);
         double dfx = dfNumeric(x_curr, test_num);
+        if (use_analytic) {
+            dfx = dfAnalytic(x_curr, test_num);
+        }
 
         if (func(left, test_num) * fx < 0.0) {
             right = x_curr;
@@ -302,6 +249,92 @@ double NewtonModified(double a, double b, int test_num, int& iterations, int max
     return x_next;
 }
 
+bool newtonSystem(double* sol, double L1, double L2, int test_num, int& iterations, bool use_analytic = false, int max_iter = 100) {
+    iterations = 0;
+    double x1 = sol[0];
+    double x2 = sol[1];
+
+    double* F = new double[2];
+    double** J = new double* [2];
+    J[0] = new double[2];
+    J[1] = new double[2];
+
+    bool converged = false;
+
+    while (iterations < max_iter) {
+        iterations++;
+        vecFunc(x1, x2, test_num, F);
+
+        if (use_analytic) {
+            jacobianAnalytic(x1, x2, test_num, J);
+        }
+        else {
+            jacobianNumeric(x1, x2, test_num, J);
+        }
+
+        double det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+        if (fabs(det) < 1e-14) {
+            break; //Jacobi matrix is singular
+        }
+
+        double dx1 = -(J[1][1] * F[0] - J[0][1] * F[1]) / det;
+        double dx2 = -(-J[1][0] * F[0] + J[0][0] * F[1]) / det;
+
+        double x1_next = x1 + dx1;
+        double x2_next = x2 + dx2;
+
+        if (fabs(x1_next) > L1 || fabs(x2_next) > L2) {
+            break;
+        }
+
+        double diff = std::max(fabs(x1_next - x1), fabs(x2_next - x2));     //max(|dx1|, |dx2|) <= EPS
+        x1 = x1_next;
+        x2 = x2_next;
+
+        if (diff <= EPS) {
+            vecFunc(x1, x2, test_num, F);
+            if (fmax(fabs(F[0]), fabs(F[1])) <= EPS) {
+                converged = true;
+                break;
+            }
+        }
+    }
+
+    sol[0] = x1;
+    sol[1] = x2;
+
+    delete[] F;
+    delete[] J[0];
+    delete[] J[1];
+    delete[] J;
+
+    return converged;
+}
+
+void buildConvergenceGrid(double L1, double L2, int N, int test_num, std::string filename) {
+    std::ofstream out(filename);
+    double h1 = (2.0 * L1) / N;
+    double h2 = (2.0 * L2) / N;
+
+    double* sol = new double[2];
+
+    for (int i = 0; i <= N; ++i) {
+        double x1_0 = -L1 + i * h1;
+        for (int j = 0; j <= N; ++j) {
+            double x2_0 = -L2 + j * h2;
+            int iters = 0;
+            sol[0] = x1_0;
+            sol[1] = x2_0;
+            bool ok = newtonSystem(sol, L1, L2, test_num, iters, true, 30);
+            out << x1_0 << " " << x2_0 << " " << (ok ? iters : -1) << "\n";
+        }
+    }
+
+    delete[] sol;
+    out.close();
+}
+
+
 int main() {
     int test_num;
     std::cout << "Input test number: ";
@@ -309,11 +342,11 @@ int main() {
 
     int idx = test_num - 1;
     
-    if (test_num == 1 || test_num == 2 || test_num == 3) {
-        double intervals[3][2] = { {0.0, 1.0}, {-1.0, 10.0}, {0.0, 1.0} };
+    if (test_num == 1 || test_num == 2 || test_num == 3 || test_num == 4) {
+        double intervals[4][2] = { {0.0, 1.0}, {-1.0, 10.0}, {0.0, 1.0}, {-2.0, 2.0} };
 
         int N = 100;
-        double demo_x0[3] = { 0.4, 8.0, 0.0 };
+        double demo_x0[4] = { 0.4, 8.0, 0.0, 0.0 };
 
         double** bounds = nullptr;
 
@@ -325,16 +358,20 @@ int main() {
 
         for (int i = 0; i < roots_count; ++i) {
             int iter_bis = 0;
-            int iter_newt = 0;
+            int iter_newt_an = 0;
+            int iter_newt_num = 0;
 
             double root_bis = bisection(bounds[i][0], bounds[i][1], test_num, iter_bis);
-            double root_newt = NewtonModified(bounds[i][0], bounds[i][1], test_num, iter_newt);
+            double root_newt_num = NewtonModified(bounds[i][0], bounds[i][1], test_num, iter_newt_num);
+            double root_newt_analytic = NewtonModified(bounds[i][0], bounds[i][1], test_num, iter_newt_an, true);
 
             std::cout << "Root " << i + 1 << " [" << bounds[i][0] << "; " << bounds[i][1] << "]:\n";
             std::cout << " Bisection: x = " << root_bis << ", iterations = " << iter_bis << "\n";
             std::cout << "  Err |f(x)|:  " << std::scientific << fabs(func(root_bis, test_num)) << std::fixed << "\n";
-            std::cout << " Newton:   x = " << root_newt << ", iterations = " << iter_newt << "\n";
-            std::cout << "  Err |f(x)|:  " << std::scientific << fabs(func(root_newt, test_num)) << std::fixed << "\n\n";
+            std::cout << " Newton_numeric:   x = " << root_newt_num << ", iterations = " << iter_newt_num << "\n";
+            std::cout << "  Err |f(x)|:  " << std::scientific << fabs(func(root_newt_num, test_num)) << std::fixed << "\n";
+            std::cout << " Newton_analytic:   x = " << root_newt_analytic << ", iterations = " << iter_newt_an << "\n";
+            std::cout << "  Err |f(x)|:  " << std::scientific << fabs(func(root_newt_analytic, test_num)) << std::fixed << "\n\n";
         }
 
         double x0 = demo_x0[idx];
@@ -361,20 +398,20 @@ int main() {
         int iter_an = 0;
         int iter_num = 0;
 
-        int num_roots = (test_num == 4) ? 2 : 4;
+        int num_roots = (test_num == 5) ? 2 : 4;
 
         std::cout << std::fixed << std::setprecision(7);
 
         for (int k = 0; k < num_roots; ++k) {
-            sol_analytic[0] = (test_num == 4) ? guesses_4[k][0] : guesses_5[k][0];
-            sol_analytic[1] = (test_num == 4) ? guesses_4[k][1] : guesses_5[k][1];
+            sol_analytic[0] = (test_num == 5) ? guesses_4[k][0] : guesses_5[k][0];
+            sol_analytic[1] = (test_num == 5) ? guesses_4[k][1] : guesses_5[k][1];
             sol_numeric[0] = sol_analytic[0];
             sol_numeric[1] = sol_analytic[1];
 
             std::cout << "\nInitial guess (" << sol_analytic[0] << ", " << sol_analytic[1] << "):\n";
 
             bool converged_an = newtonSystem(sol_analytic, L1, L2, test_num, iter_an, true, 100);
-            bool converged_num = newtonSystem(sol_numeric, L1, L2, test_num, iter_num, 100, iter_num);
+            bool converged_num = newtonSystem(sol_numeric, L1, L2, test_num, iter_num, false, 100);
 
             if (converged_an) {
                 std::cout << "  Analytic Jacobian: (" << sol_analytic[0] << ", " << sol_analytic[1]
@@ -385,6 +422,9 @@ int main() {
                     << ") | iterations = " << iter_num << "\n";
             }
         }
+        std::string filename = "convergence_grid" + std::to_string(test_num) + ".txt";
+        buildConvergenceGrid(L1, L2, 100, test_num, filename);
+
         delete[] sol_analytic;
         delete[] sol_numeric;
     }
