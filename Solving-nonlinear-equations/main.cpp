@@ -17,6 +17,18 @@ double func(double x, int test_num) {
         return 35.0 * pow(x, 3) - 67.0 * pow(x, 2) - 3.0 * x + 3.0;
     case 4:
         return (x - 1.0) * (x - 1.0) * (x - 1.0);
+    case 7: { //11
+        double s2 = sqrt(2.0);
+        double r1 = tan((2.0 * pow(x, 4) - 5.0 * x + 6.0) / 8.0);
+        double r2 = atan((7.0 * x * x - 11.0 * x + 1.0 - s2) / (-7.0 * x * x + 11.0 * x + s2));
+        return r1 + r2;
+    }
+    case 8: { //16
+        double s2 = sqrt(2.0);
+        double r1 = log(2.0 * pow(x, 5) - 7.0 * x + sqrt(11.0));
+        double r2 = sinh((-4.0 * x * x - 4.0 * x + 3.0 - 4.0 * s2) / (3.0 * x * x + 3.0 * x + 3.0 * s2));
+        return r1 + r2 - 1.0;
+    }
     default:
         std::cerr << "Error: Invalid test number (" << test_num << ").\n";
         return 0.0;
@@ -32,6 +44,17 @@ void vecFunc(double x1, double x2, int test_num, double* F) {
     case 6:
         F[0] = x1 * x1 + x2 * x2 + x1 + x2 - 8.0;
         F[1] = x1 * x1 + x2 * x2 + x1 * x2 - 7.0;
+        break;
+    case 9: { //11
+        double u = x1 * x1 + x2 * x2 - 2.0 * x1;
+        double v = x1 * x1 + x2 * x2;
+        F[0] = u * u - v / 2.0;
+        F[1] = x1 - 0.01 * x2 * x2 - 0.2;
+        break;
+    }
+    case 10: //16
+        F[0] = exp(x1 / 2.0) - 2.0 * x2 + 5.0;
+        F[1] = x1 * x1 - 3.0 * x2 - 2.0;
         break;
     default:
         F[0] = 0.0;
@@ -56,6 +79,37 @@ double dfAnalytic(double x, int test_num) {
         return 105.0 * x * x - 134.0 * x - 3.0;
     case 4:
         return 3.0 * (x - 1.0) * (x - 1.0);
+    case 7: {
+        double s2 = sqrt(2.0);
+        double arg1 = (2.0 * pow(x, 4) - 5.0 * x + 6.0) / 8.0;
+        double d_arg1 = (8.0 * pow(x, 3) - 5.0) / 8.0;
+        double dr1 = d_arg1 / pow(cos(arg1), 2);
+
+        double u = 7.0 * x * x - 11.0 * x + 1.0 - s2;
+        double v = -7.0 * x * x + 11.0 * x + s2;
+        double du = 14.0 * x - 11.0;
+        double dv = -14.0 * x + 11.0;
+        double arg2 = u / v;
+        double d_arg2 = (du * v - u * dv) / (v * v);
+        double dr2 = d_arg2 / (1.0 + arg2 * arg2);
+
+        return dr1 + dr2;
+    }
+    case 8: {
+        double s2 = sqrt(2.0);
+        double arg1 = 2.0 * pow(x, 5) - 7.0 * x + sqrt(11.0);
+        double dr1 = (10.0 * pow(x, 4) - 7.0) / arg1;
+
+        double u = -4.0 * x * x - 4.0 * x + 3.0 - 4.0 * s2;
+        double v = 3.0 * x * x + 3.0 * x + 3.0 * s2;
+        double du = -8.0 * x - 4.0;
+        double dv = 6.0 * x + 3.0;
+        double arg2 = u / v;
+        double d_arg2 = (du * v - u * dv) / (v * v);
+        double dr2 = cosh(arg2) * d_arg2;
+
+        return dr1 + dr2;
+    }
     default:
         return dfNumeric(x, test_num);
     }
@@ -74,6 +128,20 @@ void jacobianAnalytic(double x1, double x2, int test_num, double** J) {
         J[0][1] = 2.0 * x2 + 1.0;
         J[1][0] = 2.0 * x1 + x2;
         J[1][1] = 2.0 * x2 + x1;
+        break;
+    case 9: {
+        double u = x1 * x1 + x2 * x2 - 2.0 * x1;
+        J[0][0] = 4.0 * u * (x1 - 1.0) - x1;
+        J[0][1] = 4.0 * u * x2 - x2;
+        J[1][0] = 1.0;
+        J[1][1] = -0.02 * x2;
+        break;
+    }
+    case 10:
+        J[0][0] = 0.5 * exp(x1 / 2.0);
+        J[0][1] = -2.0;
+        J[1][0] = 2.0 * x1;
+        J[1][1] = -3.0;
         break;
     }
 }
@@ -168,6 +236,9 @@ double NewtonClassic(double x0, double a, double b, int test_num, int& iteration
     double x_next = x0;
     status = "Converged";
 
+    double* history = new double[max_iter + 1];
+    history[0] = x0;
+
     while (true) {
         iterations++;
         double fx = func(x_curr, test_num);
@@ -190,13 +261,31 @@ double NewtonClassic(double x0, double a, double b, int test_num, int& iteration
             break;
         }
 
-        if (iterations >= max_iter) {
-            status = "Cycled / Diverged (max iterations 100 reached)";
+        bool cycle_detected = false;
+        for (int prev = 0; prev < iterations; ++prev) {
+            if (fabs(x_next - history[prev]) < 1e-12) {
+                int cycle_len = iterations - prev;
+                status = "Cycled with period = " + std::to_string(cycle_len) +
+                    " (returned to x[" + std::to_string(prev) + "] = " + std::to_string(x_next) +
+                    " at step " + std::to_string(iterations) + ")";
+                cycle_detected = true;
+                break;
+            }
+        }
+        if (cycle_detected) {
             break;
         }
 
+        if (iterations >= max_iter) {
+            status = "Slow convergence / Diverged (max iterations " + std::to_string(max_iter) + " reached)";
+            break;
+        }
+
+        history[iterations] = x_next;
         x_curr = x_next;
     }
+
+    delete[] history;
     return x_next;
 }
 
@@ -334,16 +423,24 @@ void buildConvergenceGrid(double L1, double L2, int N, int test_num, std::string
     out.close();
 }
 
-
 int main() {
     int test_num;
     std::cout << "Input test number: ";
     std::cin >> test_num;
 
-    int idx = test_num - 1;
-    
-    if (test_num == 1 || test_num == 2 || test_num == 3 || test_num == 4) {
-        double intervals[4][2] = { {0.0, 1.0}, {-1.0, 10.0}, {0.0, 1.0}, {-2.0, 2.0} };
+    bool is_system = (test_num == 5 || test_num == 6 || test_num == 9 || test_num == 10);
+
+    if (!is_system) {
+        // 1 -> 0, 2 -> 1, 3 -> 2, 4 -> 3, 7 -> 4, 8 -> 5
+        int idx = (test_num <= 4) ? (test_num - 1) : (test_num - 3);
+        double intervals[6][2] = {
+        {0.0, 1.0},   // Test 1
+        {-1.0, 10.0}, // Test 2
+        {0.0, 1.0},   // Test 3
+        {-2.0, 2.0},  // Test 4
+        {0.0, 1.0},   // Test 7 (Var 11)
+        {-1.0, 0.0}   // Test 8 (Var 16)
+        };
 
         int N = 100;
         double demo_x0[4] = { 0.4, 8.0, 0.0, 0.0 };
@@ -392,19 +489,39 @@ int main() {
         double* sol_analytic = new double[2];
         double* sol_numeric = new double[2];
 
-        double guesses_4[2][2] = { {3.0, -2.0}, {-3.0, 2.0} };
-        double guesses_5[4][2] = { {-2.5, 1.5}, {1.5, -2.5}, {0.5, 2.5}, {2.5, 0.5} };
+        double guesses_5[2][2] = { {3.0, -2.0}, {-3.0, 2.0} };
+        double guesses_6[4][2] = { {-2.5, 1.5}, {1.5, -2.5}, {0.5, 2.5}, {2.5, 0.5} };
+        double guesses_9[2][2] = { {0.2, 1.0}, {0.2, -1.0} };
+        double guesses_10[1][2] = { {-3.0, 2.5} };
 
-        int iter_an = 0;
-        int iter_num = 0;
+        int num_roots = 0;
 
-        int num_roots = (test_num == 5) ? 2 : 4;
+        if (test_num == 5 || test_num == 9) num_roots = 2;
+        else if (test_num == 6) num_roots = 4;
+        else if (test_num == 10) num_roots = 1;
 
         std::cout << std::fixed << std::setprecision(7);
 
         for (int k = 0; k < num_roots; ++k) {
-            sol_analytic[0] = (test_num == 5) ? guesses_4[k][0] : guesses_5[k][0];
-            sol_analytic[1] = (test_num == 5) ? guesses_4[k][1] : guesses_5[k][1];
+            int iter_an = 0;
+            int iter_num = 0;
+            if (test_num == 5) {
+                sol_analytic[0] = guesses_5[k][0];
+                sol_analytic[1] = guesses_5[k][1];
+            }
+            else if (test_num == 6) {
+                sol_analytic[0] = guesses_6[k][0];
+                sol_analytic[1] = guesses_6[k][1];
+            }
+            else if (test_num == 9) {
+                sol_analytic[0] = guesses_9[k][0];
+                sol_analytic[1] = guesses_9[k][1];
+            }
+            else {
+                sol_analytic[0] = guesses_10[k][0];
+                sol_analytic[1] = guesses_10[k][1];
+            }
+
             sol_numeric[0] = sol_analytic[0];
             sol_numeric[1] = sol_analytic[1];
 
